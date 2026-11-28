@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useFeed } from './feed';
 import { TableScroll } from './table-scroll';
 import {
@@ -106,9 +106,27 @@ function CodeMap({ units }: { units: Dataset['latest']['units'] }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hovered, setHovered] = useState<{ unit: string; tooltip: string | null } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [lastFocused, setLastFocused] = useState<string | null>(null);
   const layout = useMemo(() => buildCodeMap(units), [units]);
   const unitsByName = useMemo(() => new Map(units.map(u => [u.name, u])), [units]);
   const mapUnitsByName = useMemo(() => new Map(layout.units.map(u => [u.name, u])), [layout]);
+  const tabStop = lastFocused !== null && mapUnitsByName.has(lastFocused) ? lastFocused : layout.units[0]?.name;
+  if (focused !== null && !mapUnitsByName.has(focused)) setFocused(null);
+
+  function moveFocus(event: KeyboardEvent, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const lastIndex = layout.units.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = Math.max(0, index - 1); break;
+      case 'ArrowRight': next = Math.min(lastIndex, index + 1); break;
+      case 'Home': next = 0; break;
+      case 'End': next = lastIndex; break;
+      default: return;
+    }
+    event.preventDefault();
+    if (next !== index) svgRef.current?.querySelectorAll<SVGAElement>('a')[next]?.focus();
+  }
 
   function updateHover(mapUnit: CodeMapUnit, clientX: number, clientY: number) {
     const unit = unitsByName.get(mapUnit.name);
@@ -138,15 +156,19 @@ function CodeMap({ units }: { units: Dataset['latest']['units'] }) {
       <ul className="legend">{CODE_MAP_SHADES.map(s => <li key={s.label}><span style={{ background: s.color }} />{s.label}</li>)}</ul></div>
     <p className="map-readout" aria-live="polite">{active && m
       ? <><span className="mono">{active.name}</span> · {codeCoverage(m)} · {format(m.matched_functions)} / {format(m.total_functions)} functions{active.complete && <> · <span className="good">complete</span></>}</>
-      : 'Hover or focus a unit to see its progress.'}</p>
-    <svg ref={svgRef} className="code-map" viewBox={`0 0 ${CODE_MAP_WIDTH} ${CODE_MAP_HEIGHT}`} role="group" aria-label="Functions by objdiff similarity, sized by code bytes">
+      : tabStop === undefined ? 'No functions with code in this report.' : 'Hover or focus a unit to see its progress.'}</p>
+    {tabStop !== undefined && <p className="detail map-keyboard-hint" id="code-map-keys">Use the Left and Right arrow keys to move between units. Home and End jump to the first and last units.</p>}
+    <svg ref={svgRef} className="code-map" viewBox={`0 0 ${CODE_MAP_WIDTH} ${CODE_MAP_HEIGHT}`} role={tabStop === undefined ? 'img' : 'toolbar'}
+      aria-label="Functions by objdiff similarity, sized by code bytes" aria-describedby={tabStop === undefined ? undefined : 'code-map-keys'}>
       {layout.shadePaths.map(path => <path key={path.label} d={path.d} fill={path.color} pointerEvents="none" />)}
       {layout.dividersPath && <path className="map-dividers" d={layout.dividersPath} />}
-      {layout.units.map(u => <a key={u.name} href={unitHref(u.name)} aria-label={u.name}
+      {layout.units.map((u, index) => <a key={u.name} href={unitHref(u.name)} aria-label={u.name}
+        tabIndex={u.name === tabStop ? 0 : -1}
+        onKeyDown={event => moveFocus(event, index)}
         onMouseEnter={e => updateHover(u, e.clientX, e.clientY)}
         onMouseMove={e => updateHover(u, e.clientX, e.clientY)}
         onMouseLeave={() => setHovered(prev => (prev?.unit === u.name ? null : prev))}
-        onFocus={() => setFocused(u.name)}
+        onFocus={() => { setFocused(u.name); setLastFocused(u.name); }}
         onBlur={() => setFocused(prev => (prev === u.name ? null : prev))}>
         {hovered?.unit === u.name && hovered.tooltip && <title>{hovered.tooltip}</title>}
         {u.spans.map(span => <rect key={span.row} x={span.x1} y={span.y} width={span.width} height={CODE_MAP_ROW_HEIGHT} fill="transparent" />)}
