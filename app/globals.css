@@ -97,7 +97,10 @@ main { max-width: 1800px; margin: auto; padding: 24px 40px 48px; }
 .note { margin: 12px 0 0; }
 .empty { padding: 8px 0; color: var(--muted); }
 .empty strong, .empty h2 { color: var(--foreground); }
-.history-chart { display: block; width: 100%; height: auto; max-height: 240px; }
+.history-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; margin: 8px 4px 12px 0; }
+.history-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; line-height: 1; margin-block: -.5em; }
+.history-chart { display: block; width: 100%; height: clamp(100px, 16vw, 160px); overflow: visible; }
+.history-dates > :last-child { text-align: right; }
 
 /* Tables and controls */
 .controls { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }

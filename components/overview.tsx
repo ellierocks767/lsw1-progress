@@ -12,7 +12,7 @@ import {
   findFunctionAtPoint,
   type CodeMapUnit,
 } from '@/lib/code-map';
-import { ariaPercent, categories, categoryName, change, codeCoverage, date, format, formatPercent, formatSimilarity, kib, percent, unitHref } from '@/lib/stats';
+import { ariaPercent, categories, categoryName, change, codeCoverage, date, format, formatPercent, formatSimilarity, kib, percent, reportCoverage, unitHref } from '@/lib/stats';
 import type { Dataset } from '@/lib/schema';
 
 export function Bar({ value }: { value: number }) {
@@ -83,20 +83,56 @@ export function Overview() {
 }
 
 function History({ points }: { points: Dataset['history'] }) {
-  const times = points.map(p => new Date(p.report_at).getTime()), start = Math.min(...times), span = Math.max(...times) - start || 1;
-  const x = (i: number) => 40 + ((times[i] - start) / span) * 640;
-  const y = (i: number) => 190 - percent(points[i].measures.matched_code, points[i].measures.total_code) * 1.6;
-  const path = points.map((_, i) => `${i ? 'L' : 'M'} ${x(i)} ${y(i)}`).join(' ');
+  const rows = reportCoverage(points);
+  const start = Date.parse(points[0].report_at);
+  const end = Date.parse(points.at(-1)!.report_at);
+  const marks = rows.flatMap(({ point, coverage, totalsChanged }, index) => coverage === null ? [] : [{
+    point, coverage, totalsChanged,
+    x: start === end ? 50 : (Date.parse(point.report_at) - start) / (end - start) * 100,
+    y: 100 - coverage,
+    connected: index > 0 && !totalsChanged && rows[index - 1].coverage !== null,
+  }]);
+  const path = marks.map(({ x, y, connected }) => `${connected ? 'L' : 'M'} ${x} ${y}`).join(' ');
+  const hasTotalsChange = rows.some(row => row.totalsChanged);
+  const changedMarks = marks.filter(m => m.totalsChanged);
+  const scale = [100, 50, 0];
+
   return <>
-    <svg className="history-chart" viewBox="0 0 720 220" role="img" aria-label="Matched code percentage by report date">
-      {[0, 50, 100].map(v => <g key={v}><line x1="40" x2="680" y1={190 - v * 1.6} y2={190 - v * 1.6} stroke="var(--border)" /><text x="0" y={194 - v * 1.6} fill="var(--muted)" fontSize="13">{v}%</text></g>)}
-      <path d={path} fill="none" stroke="var(--accent)" strokeWidth="3" />
-      {points.map((p, i) => <circle key={p.id} cx={x(i)} cy={y(i)} r="4" fill="var(--accent)"><title>{date(p.report_at)}: {formatPercent(percent(p.measures.matched_code, p.measures.total_code),2)}</title></circle>)}
-    </svg>
-    <div className="row detail"><span>{date(points[0].report_at)}</span><span>{date(points.at(-1)!.report_at)}</span></div>
-    <details><summary>{format(points.length)} reports</summary><TableScroll label="Report history"><thead><tr><th scope="col">Report</th><th scope="col" className="num">Code matched</th><th scope="col" className="num">Functions</th></tr></thead><tbody>
-      {[...points].reverse().map(p => <tr key={p.id}><th scope="row" className="nowrap"><time dateTime={p.report_at}>{date(p.report_at)}</time></th><td className="num">{kib(p.measures.matched_code)} ({formatPercent(percent(p.measures.matched_code, p.measures.total_code),2)})</td><td className="num">{format(p.measures.matched_functions)}</td></tr>)}
-    </tbody></TableScroll></details>
+    {marks.length > 0 ? <>
+      <div className="history-plot">
+        <div className="history-scale detail" aria-hidden="true">{scale.map(v => <span key={v}>{v}%</span>)}</div>
+        <svg className="history-chart" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+          aria-label="Matched code percentage by report date"
+          aria-describedby={hasTotalsChange ? 'history-totals-note' : undefined}>
+          {scale.map(v => <line key={v} x1="0" x2="100" y1={100 - v} y2={100 - v} stroke="var(--border)" vectorEffect="non-scaling-stroke" />)}
+          <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {[...marks.filter(m => !m.totalsChanged), ...changedMarks].map(({ point, coverage, totalsChanged, x, y }) =>
+            <line key={point.id} x1={x} x2={x} y1={y} y2={y} strokeLinecap="round" vectorEffect="non-scaling-stroke"
+              stroke={totalsChanged ? 'var(--warning)' : 'var(--accent)'} strokeWidth={totalsChanged ? 8 : 5}>
+              <title>{date(point.report_at)} · {formatPercent(coverage, 2)}{totalsChanged ? ' · Totals changed' : ''}</title>
+            </line>)}
+        </svg>
+      </div>
+      <div className="row detail history-dates"><span>{date(points[0].report_at)}</span><span>{date(points.at(-1)!.report_at)}</span></div>
+      {hasTotalsChange && <p className="note" id="history-totals-note">The line breaks when code or function totals change.
+        {changedMarks.length > 0 && ' Larger gold dots mark changes on reports with code.'}</p>}
+    </> : <p className="detail">No reports in this history contain code.</p>}
+    <details>
+      <summary>{format(points.length)} reports</summary>
+      <TableScroll label="Report history">
+        <thead><tr><th scope="col">Report</th><th scope="col" className="num">Code matched</th><th scope="col" className="num">Functions matched</th></tr></thead>
+        <tbody>{[...rows].reverse().map(({ point, coverage, totalsChanged }) => <tr key={point.id}>
+          <th scope="row" className="nowrap">
+            <time dateTime={point.report_at}>{date(point.report_at)}</time>
+            {totalsChanged && <small className="block">Totals changed</small>}
+          </th>
+          <td className="num">{coverage === null ? 'No code' : <>
+            {formatPercent(coverage, 2)}<small className="block">{format(point.measures.matched_code)} / {format(point.measures.total_code)} B</small>
+          </>}</td>
+          <td className="num">{format(point.measures.matched_functions)} / {format(point.measures.total_functions)}</td>
+        </tr>)}</tbody>
+      </TableScroll>
+    </details>
   </>;
 }
 
