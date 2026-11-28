@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../data/seed.json';
 import { datasetSchema } from '../lib/schema';
-import { categories, change, delta, previousReport, formatSimilarity, percent, unitHref } from '../lib/stats';
+import { categories, change, delta, previousReport, formatSimilarity, percent, reportCoverage, unitHref } from '../lib/stats';
 const data = datasetSchema.parse(seed);
 test('seed matches the public schema and category totals reconcile', () => {
   const groups = categories(data.latest.units);
@@ -16,6 +16,28 @@ test('a changed denominator suppresses misleading progress deltas', () => {
   assert.equal(delta([first,second],current)?.bytes,12);
   assert.equal(delta([{...first,measures:{...first.measures,total_code:current.total_code+4}},second],current),null);
   assert.equal(delta([second],current),null);
+});
+
+test('report coverage flags changes to either total and distinguishes missing code from zero coverage', () => {
+  const first = { ...data.history[0], measures: {
+    ...data.history[0].measures, matched_code: 25, total_code: 100, complete_code: 0,
+    matched_functions: 25, total_functions: 100,
+  } };
+  const point = (id: string, measures: Partial<typeof first.measures>) => ({
+    ...first, id, measures: { ...first.measures, ...measures },
+  });
+  const history = [
+    first,
+    point('same-totals', { matched_code: 50 }),
+    point('code-total', { total_code: 200 }),
+    point('function-total', { total_code: 200, total_functions: 110 }),
+    point('no-code', { matched_code: 0, total_code: 0, matched_functions: 0, total_functions: 0 }),
+    point('zero-matches', { matched_code: 0 }),
+  ];
+  const rows = reportCoverage(history);
+  assert.deepEqual(rows.map(row => row.point), history);
+  assert.deepEqual(rows.map(row => row.coverage), [25, 50, 12.5, 12.5, null, 0]);
+  assert.deepEqual(rows.map(row => row.totalsChanged), [false, false, true, true, true, true]);
 });
 test('zero totals and unit paths are handled safely', () => {
   assert.equal(percent(0,0),0);

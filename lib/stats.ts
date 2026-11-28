@@ -33,6 +33,21 @@ export function categories(units: Unit[]) {
   return [...groups].sort((a, b) => b[1].total - a[1].total);
 }
 // A changed denominator can make percentages move without a matching gain.
+const sameProgressTotals = (a: Measures, b: Measures) =>
+  a.total_code === b.total_code && a.total_functions === b.total_functions;
+
+export function reportCoverage(history: Dataset['history']) {
+  return history.map((point, index) => {
+    const previous = history[index - 1];
+    const m = point.measures;
+    return {
+      point,
+      coverage: m.total_code === 0 ? null : percent(m.matched_code, m.total_code),
+      totalsChanged: previous !== undefined && !sameProgressTotals(previous.measures, m),
+    };
+  });
+}
+
 // The report before the latest one. History normally ends with the latest report, but a feed may omit it
 // or carry later points, so find it by id rather than assuming it is last.
 export function previousReport(history: Dataset['history'], latestId?: string) {
@@ -42,7 +57,7 @@ export function previousReport(history: Dataset['history'], latestId?: string) {
 }
 export function delta(history: Dataset['history'], current: Measures, latestId?: string) {
   const prior = previousReport(history, latestId);
-  if (!prior || prior.measures.total_code !== current.total_code || prior.measures.total_functions !== current.total_functions) return null;
+  if (!prior || !sameProgressTotals(prior.measures, current)) return null;
   return { bytes: current.matched_code - prior.measures.matched_code,
     functions: current.matched_functions - prior.measures.matched_functions, since: prior.report_at };
 }
