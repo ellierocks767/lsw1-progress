@@ -28,15 +28,15 @@ function Meter({ label, value, detail, href }: { label: string; value: number | 
 }
 
 export function Overview() {
-  const { data } = useFeed();
-  const m = data.latest.measures;
-  const since = change(data.history, m, data.latest.id);
-  const top = data.latest.units
+  const { report, units, history } = useFeed('overview');
+  const m = report.measures;
+  const since = change(history, m, report.id);
+  const top = units
     .map(u => ({ u, left: u.measures.total_code - u.measures.matched_code }))
     .filter(x => x.left > 0)
     .sort((a, b) => b.left - a.left)
     .slice(0, 6);
-  const trend = data.history.length >= 2;
+  const trend = history.length >= 2;
 
   const code = percent(m.matched_code, m.total_code);
 
@@ -55,7 +55,7 @@ export function Overview() {
     <div className="grid">
       <section className="panel">
         <h2>Code by subsystem</h2>
-        {categories(data.latest.units).sort(([, a], [, b]) => percent(b.matched, b.total) - percent(a.matched, a.total)).map(([name, g]) => <Meter key={name} label={categoryName(name)} value={g.total === 0 ? null : percent(g.matched, g.total)}
+        {categories(units).sort(([, a], [, b]) => percent(b.matched, b.total) - percent(a.matched, a.total)).map(([name, g]) => <Meter key={name} label={categoryName(name)} value={g.total === 0 ? null : percent(g.matched, g.total)}
           detail={`${kib(g.matched)} / ${kib(g.total)} · ${format(g.done)} / ${format(g.functions)} functions`} />)}
       </section>
 
@@ -69,9 +69,9 @@ export function Overview() {
         <p className="caveat">Objdiff matches are not promotion. Promotion also needs matching sections, relocations and linked retail ranges.</p>
       </section>
 
-      <section className="panel wide"><CodeMap units={data.latest.units} /></section>
+      <section className="panel wide"><CodeMap units={units} /></section>
 
-      {trend && <section className="panel"><h2>Progress over time</h2><History points={data.history} /></section>}
+      {trend && <section className="panel"><h2>Progress over time</h2><History points={history} /></section>}
 
       <section className={trend ? 'panel' : 'panel wide'}>
         <div className="row section-heading"><h2>Largest remaining units</h2><Link href="/units">All units →</Link></div>

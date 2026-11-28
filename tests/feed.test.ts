@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import seed from '../data/seed.json';
-import { mergeFeed, parseFeedPayload, REFRESH_WARNING, retainFeedOnError } from '../lib/feed';
+import { parseDashboardFeed, projectFeed } from '../lib/dashboard';
+import { mergeFeed, REFRESH_WARNING, retainFeedOnError } from '../lib/feed';
 import { datasetSchema, type Feed } from '../lib/schema';
 
 const baseData = datasetSchema.parse(seed);
@@ -17,17 +18,14 @@ const bundledFeed: Feed = {
   warning: 'Live build stats are unavailable. Showing a saved snapshot.',
 };
 
-test('parseFeedPayload validates the dataset and normalizes source and warning', () => {
-  const published = parseFeedPayload({ data: seed, source: 'published', warning: null });
-  assert.equal(published.source, 'published');
-  assert.equal(published.warning, null);
-
-  const unknownSource = parseFeedPayload({ data: seed, source: 'unknown', warning: 123 });
-  assert.equal(unknownSource.source, 'bundled');
-  assert.equal(unknownSource.warning, null);
-
-  assert.throws(() => parseFeedPayload(null));
-  assert.throws(() => parseFeedPayload({ data: { ...seed, schema_version: 2 }, source: 'published', warning: null }));
+test('poll responses must match the requested view and unit', () => {
+  const selection = { view: 'unit', name: baseData.latest.units[0].name } as const;
+  const projected = projectFeed(publishedFeed, selection);
+  assert.deepEqual(parseDashboardFeed(projected, selection), projected);
+  assert.throws(() => parseDashboardFeed(projected, { view: 'overview' }), /requested dashboard view/);
+  assert.throws(() => parseDashboardFeed(projected, { ...selection, name: 'wrong unit' }), /requested dashboard view/);
+  assert.throws(() => parseDashboardFeed({ ...projected, source: 'unknown' }, selection));
+  assert.throws(() => parseDashboardFeed(null, selection));
 });
 
 test('mergeFeed retains published data when a later refresh falls back to the bundled snapshot', () => {

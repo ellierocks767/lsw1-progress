@@ -9,19 +9,25 @@ export const measuresSchema = z.object({
   m.complete_units <= m.total_units, 'Matched values exceed totals');
 const revision = z.string().regex(/^[a-f0-9]{40}$/).nullable();
 const stamp = z.string().datetime({ offset: true });
-const point = z.object({ id: z.string(), revision, report_at: stamp, measures: measuresSchema });
+export const reportPointSchema = z.object({ id: z.string(), revision, report_at: stamp, measures: measuresSchema });
+export const reportSchema = reportPointSchema.extend({
+  generated_at: stamp,
+  build_url: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/).nullable(),
+});
+export const unitSummarySchema = z.object({ name: z.string(), category: z.string(), complete: z.boolean(), measures: measuresSchema });
+export const unitSchema = unitSummarySchema.extend({
+  functions: z.array(z.object({ name: z.string(), size: count, similarity: z.number().min(0).max(100) })),
+});
 const candidate = z.object({ name: z.string(), unit: z.string(), size: count, similarity: z.number().min(0).max(100) });
+export const sweepSchema = z.object({ sweep_at: stamp.nullable(), verdicts: z.record(z.string(), count), rows: z.array(candidate) }).nullable();
 const datasetShape = z.object({
   schema_version: z.literal(1),
-  latest: point.extend({
-    generated_at: stamp,
-    build_url: z.string().regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/).nullable(),
-    units: z.array(z.object({ name: z.string(), category: z.string(), complete: z.boolean(), measures: measuresSchema,
-      functions: z.array(z.object({ name: z.string(), size: count, similarity: z.number().min(0).max(100) })) })),
-    candidates: z.object({ sweep_at: stamp.nullable(), verdicts: z.record(z.string(), count), rows: z.array(candidate) }).nullable(),
+  latest: reportSchema.extend({
+    units: z.array(unitSchema),
+    candidates: sweepSchema,
   }),
   // Charts, the reports table and the previous-report comparison all assume oldest first.
-  history: z.array(point).refine(points => new Set(points.map(p => p.id)).size === points.length, 'Duplicate history report ids').transform(points => [...points].sort((a, b) => Date.parse(a.report_at) - Date.parse(b.report_at))),
+  history: z.array(reportPointSchema).refine(points => new Set(points.map(p => p.id)).size === points.length, 'Duplicate history report ids').transform(points => [...points].sort((a, b) => Date.parse(a.report_at) - Date.parse(b.report_at))),
 });
 // The dashboard shows unit rows and headline totals side by side, so a feed whose parts disagree is
 // rejected (and the bundled snapshot shown) rather than displayed with contradictory figures.
@@ -53,4 +59,5 @@ export const datasetSchema = datasetShape.superRefine(({ latest }, ctx) => {
 export type Dataset = z.infer<typeof datasetSchema>;
 export type Measures = z.infer<typeof measuresSchema>;
 export type Unit = Dataset['latest']['units'][number];
+export type UnitSummary = z.infer<typeof unitSummarySchema>;
 export type Feed = { data: Dataset; source: 'published' | 'bundled'; warning: string | null };

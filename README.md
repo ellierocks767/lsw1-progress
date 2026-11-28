@@ -19,7 +19,7 @@ Open http://localhost:3000. Run `npm run check` before pushing. It runs ESLint, 
 
 The decomp repository owns the exporter and the publication workflow. After its main build passes retail comparison and verifier tests, it publishes `progress.json` on its `progress-data` branch. The branch contains public statistics only. No retail binaries, instructions, compiler tools or experiment logs are deployed here.
 
-The server fetches the dataset over HTTPS and validates schema version 1. It caches it for 60 seconds. Open pages poll `/api/progress` once a minute without reloading or resetting filters and scroll position. Updates require no Vercel redeployment.
+The server fetches the dataset over HTTPS and validates schema version 1. It caches it for 60 seconds. Each dashboard page receives the fields it uses and polls `/api/progress` for that view once a minute without reloading or resetting filters and scroll position. A request to `/api/progress` without a view returns the full feed. Updates require no Vercel redeployment.
 
 The default feed is:
 

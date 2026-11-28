@@ -1,9 +1,15 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { mergeFeed, parseFeedPayload, REFRESH_INTERVAL_MS, retainFeedOnError } from '@/lib/feed';
-import type { Feed } from '@/lib/schema';
-const Context = createContext<Feed | null>(null);
-export function FeedProvider({ initial, children }: { initial: Feed; children: React.ReactNode }) {
+import { dashboardFeedUrl, parseDashboardFeed, type DashboardFeed, type DashboardSelection, type DashboardView } from '@/lib/dashboard';
+import { mergeFeed, REFRESH_INTERVAL_MS, retainFeedOnError } from '@/lib/feed';
+import { Freshness } from './shell';
+
+const Context = createContext<DashboardFeed | null>(null);
+export function FeedProvider({ initial, selection, children }: {
+  initial: DashboardFeed;
+  selection: DashboardSelection;
+  children: React.ReactNode;
+}) {
   const [feed, setFeed] = useState(initial);
   useEffect(() => {
     let alive = true;
@@ -15,9 +21,9 @@ export function FeedProvider({ initial, children }: { initial: Feed; children: R
       inFlight = true;
       lastChecked = Date.now();
       try {
-        const response = await fetch('/api/progress', { signal: controller.signal });
+        const response = await fetch(dashboardFeedUrl(selection), { signal: controller.signal });
         if (!response.ok) throw new Error('Refresh failed');
-        const next = parseFeedPayload(await response.json());
+        const next = parseDashboardFeed(await response.json(), selection);
         if (!alive) return;
         setFeed(previous => mergeFeed(previous, next));
       } catch {
@@ -39,11 +45,11 @@ export function FeedProvider({ initial, children }: { initial: Feed; children: R
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
-  return <Context value={feed}>{children}</Context>;
+  }, [selection]);
+  return <Context value={feed}><Freshness feed={feed} />{children}</Context>;
 }
-export function useFeed() {
+export function useFeed<View extends DashboardView>(view: View) {
   const feed = useContext(Context);
-  if (!feed) throw new Error('FeedProvider is missing');
-  return feed;
+  if (!feed || feed.view !== view) throw new Error('FeedProvider is missing or has the wrong dashboard view');
+  return feed as Extract<DashboardFeed, { view: View }>;
 }
