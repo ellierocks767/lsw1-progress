@@ -82,7 +82,7 @@ export function Overview() {
   </>;
 }
 
-function History({ points }: { points: Dataset['history'] }) {
+export function History({ points }: { points: Dataset['history'] }) {
   const rows = reportCoverage(points);
   const start = Date.parse(points[0].report_at);
   const end = Date.parse(points.at(-1)!.report_at);
@@ -109,7 +109,8 @@ function History({ points }: { points: Dataset['history'] }) {
           {[...marks.filter(m => !m.totalsChanged), ...changedMarks].map(({ point, coverage, totalsChanged, x, y }) =>
             <line key={point.id} x1={x} x2={x} y1={y} y2={y} strokeLinecap="round" vectorEffect="non-scaling-stroke"
               stroke={totalsChanged ? 'var(--warning)' : 'var(--accent)'} strokeWidth={totalsChanged ? 8 : 5}>
-              <title>{date(point.report_at)} · {formatPercent(coverage, 2)}{totalsChanged ? ' · Totals changed' : ''}</title>
+              {/* React's server renderer requires a single string child for SVG titles. */}
+              <title>{`${date(point.report_at)} · ${formatPercent(coverage, 2)}${totalsChanged ? ' · Totals changed' : ''}`}</title>
             </line>)}
         </svg>
       </div>
