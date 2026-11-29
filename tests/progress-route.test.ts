@@ -1,18 +1,23 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { GET } from '../app/api/progress/route';
 import seed from '../data/seed.json';
+import { dashboardFeedUrl, parseDashboardFeed } from '../lib/dashboard';
 
-test('polling reuses an unchanged feed and detects report and source changes', async t => {
-  let dataset = seed;
-  const publishedResponse = () => Response.json(dataset);
-  let upstreamResponse = publishedResponse;
+function setFixtureUrl(t: TestContext) {
   const previousUrl = process.env.PROGRESS_DATA_URL;
   process.env.PROGRESS_DATA_URL = 'https://fixture.invalid/progress.json';
   t.after(() => {
     if (previousUrl === undefined) delete process.env.PROGRESS_DATA_URL;
     else process.env.PROGRESS_DATA_URL = previousUrl;
   });
+}
+
+test('polling reuses an unchanged feed and detects report and source changes', async t => {
+  let dataset = seed;
+  const publishedResponse = () => Response.json(dataset);
+  let upstreamResponse = publishedResponse;
+  setFixtureUrl(t);
   t.mock.method(globalThis, 'fetch', async () => upstreamResponse());
 
   function poll(tag?: string) {
@@ -77,4 +82,44 @@ test('polling reuses an unchanged feed and detects report and source changes', a
   const recovered = await poll(fallbackTag);
   assert.equal(recovered.status, 200);
   assert.equal(recovered.headers.get('ETag'), tag);
+});
+
+test('dashboard polls return just the data each view needs', async t => {
+  let dataset = seed;
+  setFixtureUrl(t);
+  t.mock.method(globalThis, 'fetch', async () => Response.json(dataset));
+  const origin = 'http://localhost';
+  const unit = seed.latest.units.find(u => u.functions.length > 30)!;
+  const views = [
+    [{ view: 'overview' }, { units: seed.latest.units, history: seed.history }],
+    [{ view: 'units' }, { units: seed.latest.units.map(({ name, category, complete, measures }) => ({ name, category, complete, measures })) }],
+    [{ view: 'candidates' }, { candidates: seed.latest.candidates, unitNames: seed.latest.units.map(u => u.name) }],
+    [{ view: 'unit', name: unit.name }, { unit }],
+    [{ view: 'unit', name: 'missing / + & unit' }, { unit: null }],
+  ] as const;
+  const { units, candidates, ...report } = seed.latest;
+
+  for (const [selection, expected] of views) {
+    const url = origin + dashboardFeedUrl(selection);
+    const response = await GET(new Request(url));
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.deepEqual(payload, { report, source: 'published', warning: null, view: selection.view, ...expected });
+    assert.deepEqual(parseDashboardFeed(payload, selection), payload);
+    const tag = response.headers.get('ETag');
+    assert.ok(tag);
+    const unchanged = await GET(new Request(url, { headers: { 'If-None-Match': tag } }));
+    assert.equal(unchanged.status, 304);
+  }
+
+  for (const query of ['view=unknown', 'view=unit']) {
+    assert.equal((await GET(new Request(origin + '/api/progress?' + query))).status, 400);
+  }
+
+  dataset = { ...seed, schema_version: 2 };
+  const fallback = await GET(new Request(origin + '/api/progress?view=candidates'));
+  assert.deepEqual(await fallback.json(), {
+    report, source: 'bundled', warning: 'Live build stats are unavailable. Showing a saved snapshot.',
+    view: 'candidates', candidates, unitNames: units.map(u => u.name),
+  });
 });

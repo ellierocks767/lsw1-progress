@@ -1,15 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useFeed } from './feed';
+import type { DashboardFeed } from '@/lib/dashboard';
 import { date } from '@/lib/stats';
 export function Navigation() {
   const path = usePathname();
   return <nav aria-label="Main navigation">{[['/', 'Progress'], ['/units', 'Units'], ['/candidates', 'Candidates']].map(([href, label]) => <Link key={href} href={href} aria-current={(href === '/' ? path === '/' : path.startsWith(href)) ? 'page' : undefined}>{label}</Link>)}</nav>;
 }
-export function Freshness() {
-  const { data, source, warning } = useFeed();
-  const s = data.latest;
+export function Freshness({ feed: { report: s, source, warning } }: { feed: DashboardFeed }) {
   // A bundled snapshot has no recorded build revision, so it must not read as a verified build.
   if (source === 'bundled') return <div className="freshness">
     <p className="warning" role="status"><span className="status-dot" />Live build stats are unavailable right now. Showing a saved snapshot from {date(s.report_at)}, not tied to a specific build.</p>

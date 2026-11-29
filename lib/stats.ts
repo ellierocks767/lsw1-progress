@@ -1,4 +1,4 @@
-import type { Dataset, Measures, Unit } from './schema';
+import type { Dataset, Measures, UnitSummary } from './schema';
 export const format = (n: number) => n.toLocaleString('en-US');
 export const kib = (n: number) => `${(n / 1024).toFixed(1)} KiB`;
 export const percent = (n: number, total: number) => total ? 100 * n / total : 0;
@@ -22,7 +22,7 @@ const categoryNames: Record<string, string> = { game: 'Game and Nu2', sdk: 'Dolp
 export const categoryName = (name: string) => Object.hasOwn(categoryNames, name) ? categoryNames[name] : name;
 export const unitHref = (name: string) => '/units/' + name.split('/').map(encodeURIComponent).join('/');
 export const sourceHref = (unit: string, revision: string | null) => `https://github.com/ellierocks767/lsw1-decomp/tree/${revision || 'main'}/src/${unit.split('/').map(encodeURIComponent).join('/')}.c`;
-export function categories(units: Unit[]) {
+export function categories(units: UnitSummary[]) {
   const groups = new Map<string, { total: number; matched: number; functions: number; done: number }>();
   for (const unit of units) {
     const g = groups.get(unit.category) || { total: 0, matched: 0, functions: 0, done: 0 };
@@ -75,7 +75,7 @@ export const verdictCount = (verdicts: Record<string, number>, key: string) =>
 // Unit table ordering. Units without code have no coverage, so they follow every unit that has some
 // rather than tying with genuine 0% units. Ties fall back to name so the order is deterministic.
 export type UnitSort = 'remaining' | 'functions' | 'coverage' | 'name';
-export function compareUnits(sort: UnitSort | string, a: Unit, b: Unit) {
+export function compareUnits(sort: UnitSort | string, a: UnitSummary, b: UnitSummary) {
   const am = a.measures, bm = b.measures;
   const byName = a.name.localeCompare(b.name);
   if (sort === 'name') return byName;

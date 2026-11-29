@@ -6,8 +6,7 @@ import { PaginatedTable } from './paginated-table';
 import { Bar } from './overview';
 import { categoryName, compareUnits, format, formatPercent, formatSimilarity, kib, percent, unitHref } from '@/lib/stats';
 export function UnitTable() {
-  const { data } = useFeed();const [search,setSearch]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('remaining');
-  const all=data.latest.units;
+  const { units: all } = useFeed('units');const [search,setSearch]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('remaining');
   const units=all.filter(u=>u.name.toLowerCase().includes(search.toLowerCase())&&(category==='all'||u.category===category)).sort((a,b)=>compareUnits(sort,a,b));
   return <><div className="page-heading"><div><h1>Units</h1><p>Coverage and remaining work by translation unit.</p></div><span className="badge">{format(units.length)} of {format(all.length)} units</span></div><section className="panel"><div className="controls"><label>Find a unit<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or path" /></label><label>Subsystem<select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All subsystems</option>{[...new Set(all.map(u=>u.category))].sort().map(c=><option key={c} value={c}>{categoryName(c)}</option>)}</select></label><label>Sort by<select value={sort} onChange={e=>setSort(e.target.value)}><option value="remaining">Bytes remaining</option><option value="functions">Functions remaining</option><option value="coverage">Code coverage</option><option value="name">Name</option></select></label></div>
     <PaginatedTable label="Unit comparison" rows={units} filterKey={JSON.stringify([search, category, sort])}
@@ -17,10 +16,10 @@ export function UnitTable() {
   </td><td><span className={u.complete?'good':'muted'}>{u.complete?'Complete':'In progress'}</span></td></tr>} />
     {!units.length&&<p className="empty">No units match these filters.</p>}</section></>;
 }
-export function UnitDetail({ name }: { name:string }) {
-  const {data}=useFeed(),[search,setSearch]=useState(''),[status,setStatus]=useState('all');
-  const u=data.latest.units.find(u=>u.name===name);
+export function UnitDetail() {
+  const { unit: u } = useFeed('unit'),[search,setSearch]=useState(''),[status,setStatus]=useState('all');
   if(!u)return <div className="empty">This unit is not in the current report. <Link href="/units">Browse units</Link></div>;
+  const { name } = u;
   const m=u.measures, functions=u.functions.filter(f=>f.name.toLowerCase().includes(search.toLowerCase())&&(status==='all'||(status==='matched'?f.similarity===100:f.similarity<100)));
   const codeDetail = m.total_code === 0 ? 'No code in this unit' : `${formatPercent(percent(m.matched_code,m.total_code),1)} of ${kib(m.total_code)}`;
   return <><Link className="back" href="/units">← All units</Link><div className="page-heading"><div><h1 className="unit-title">{name}</h1><p>{categoryName(u.category)} · {u.complete?'Complete in the build report':'Unit is not marked complete'}</p></div></div><div className="metrics three">{[['Code matched',kib(m.matched_code),codeDetail],['Functions matched',format(m.matched_functions),`${format(m.total_functions-m.matched_functions)} remaining`],['Code remaining',kib(m.total_code-m.matched_code),'Sections and relocations also gate promotion']].map(([l,v,d])=><section className="metric" key={l}><h2>{l}</h2><strong>{v}</strong><small>{d}</small></section>)}</div><section className="panel"><h2>Functions</h2><div className="controls"><label>Find a function<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Function name" /></label><label>Status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All functions</option><option value="matched">Objdiff matched</option><option value="remaining">Remaining</option></select></label></div><p className="note">Similarity is the objdiff score, not strict-verifier evidence. A zero can mean no candidate was compiled.</p>
