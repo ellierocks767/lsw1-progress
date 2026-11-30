@@ -158,6 +158,22 @@ test('sweep verdicts missing from the export are not reported as zero', async ()
   assert.equal(verdictCount({}, 'constructor'), 'Not reported');
 });
 
+test('the unit list badge does not present a short list as the whole build', async () => {
+  const { unitCountBadge, unlistedUnitsNote } = await import('../lib/stats');
+  assert.equal(unitCountBadge(223, 223, 276), '223 listed of 276');
+  assert.equal(unitCountBadge(4, 223, 276), '4 of 223 units');
+  assert.equal(unitCountBadge(10, 10, 10), '10 of 10 units');
+  assert.equal(unlistedUnitsNote(223, 276), '53 units are included in the build total and not listed in this report.');
+  assert.equal(unlistedUnitsNote(1, 2), '1 unit is included in the build total and not listed in this report.');
+  assert.equal(unlistedUnitsNote(10, 10), null);
+  assert.equal(unlistedUnitsNote(11, 10), null);
+  const listed = data.latest.units.length;
+  const total = data.latest.measures.total_units;
+  assert.ok(listed < total, 'the snapshot omits units that the build total still counts');
+  assert.equal(unitCountBadge(listed, listed, total), `${listed.toLocaleString('en-US')} listed of ${total.toLocaleString('en-US')}`);
+  assert.match(unlistedUnitsNote(listed, total) ?? '', /^[\d,]+ units are included in the build total and not listed in this report\.$/);
+});
+
 test('code coverage labels say "No code" instead of 0.0% for units without code', async () => {
   const { codeCoverage } = await import('../lib/stats');
   assert.equal(codeCoverage({ matched_code: 0, total_code: 0 }), 'No code');

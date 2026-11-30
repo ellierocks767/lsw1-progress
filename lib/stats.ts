@@ -21,6 +21,16 @@ const categoryNames: Record<string, string> = { game: 'Game and Nu2', sdk: 'Dolp
 // Own-property lookup so a category such as "constructor" is not resolved through Object.prototype.
 export const categoryName = (name: string) => Object.hasOwn(categoryNames, name) ? categoryNames[name] : name;
 export const unitHref = (name: string) => '/units/' + name.split('/').map(encodeURIComponent).join('/');
+// The build total can count units the report does not list. The badge must not call the list complete.
+export function unitCountBadge(shown: number, listed: number, total: number) {
+  if (shown === listed && listed < total) return `${format(listed)} listed of ${format(total)}`;
+  return `${format(shown)} of ${format(listed)} units`;
+}
+export function unlistedUnitsNote(listed: number, total: number) {
+  const omitted = total - listed;
+  if (omitted <= 0) return null;
+  return `${format(omitted)} ${omitted === 1 ? 'unit is' : 'units are'} included in the build total and not listed in this report.`;
+}
 export const sourceHref = (unit: string, revision: string | null) => `https://github.com/ellierocks767/lsw1-decomp/tree/${revision || 'main'}/src/${unit.split('/').map(encodeURIComponent).join('/')}.c`;
 export function categories(units: UnitSummary[]) {
   const groups = new Map<string, { total: number; matched: number; functions: number; done: number }>();
