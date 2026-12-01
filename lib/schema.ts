@@ -29,9 +29,23 @@ const datasetShape = z.object({
   // Charts, the reports table and the previous-report comparison all assume oldest first.
   history: z.array(reportPointSchema).refine(points => new Set(points.map(p => p.id)).size === points.length, 'Duplicate history report ids').transform(points => [...points].sort((a, b) => Date.parse(a.report_at) - Date.parse(b.report_at))),
 });
-// The dashboard shows unit rows and headline totals side by side, so a feed whose parts disagree is
-// rejected (and the bundled snapshot shown) rather than displayed with contradictory figures.
-export const datasetSchema = datasetShape.superRefine(({ latest }, ctx) => {
+export const datasetSchema = datasetShape.superRefine(({ latest, history }, ctx) => {
+  // The exporter copies the latest report's measures into its history point.
+  const latestIndex = history.findIndex(point => point.id === latest.id);
+  if (latestIndex !== -1) {
+    const historyMeasures = history[latestIndex].measures;
+    for (const field of Object.keys(latest.measures) as (keyof Measures)[]) {
+      if (latest.measures[field] !== historyMeasures[field]) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'History disagrees with the latest report',
+          path: ['history', latestIndex, 'measures', field],
+        });
+      }
+    }
+  }
+
+  // Unit rows and headline totals must agree when shown side by side.
   const fail = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['latest', 'units'] });
   const names = new Set<string>();
   const sum = { total_code: 0, matched_code: 0, complete_code: 0, total_functions: 0, matched_functions: 0, complete_units: 0 };

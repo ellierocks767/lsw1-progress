@@ -62,6 +62,13 @@ test('polling reuses an unchanged feed and detects report and source changes', a
         measures: { ...dataset.latest.measures, matched_code: dataset.latest.measures.total_code + 1 },
       },
     })],
+    ['conflicting figures for the latest report in history', () => Response.json({
+      ...dataset,
+      history: dataset.history.map(point => point.id === dataset.latest.id ? {
+        ...point,
+        measures: { ...point.measures, matched_code: point.measures.matched_code - 1 },
+      } : point),
+    })],
     ['malformed JSON', () => new Response('{', { headers: { 'Content-Type': 'application/json' } })],
   ] as const;
   for (const [name, respond] of invalidReports) {
