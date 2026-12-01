@@ -142,6 +142,24 @@ test('rounded percentages never show 0% for nonzero progress', async () => {
   assert.equal(formatPercent(0, 1), '0.0%');
 });
 
+test('small nonzero byte counts show bytes instead of rounding to 0.0 KiB', async () => {
+  const { kib } = await import('../lib/stats');
+  assert.equal(kib(0), '0.0 KiB');
+  assert.equal(kib(1), '1 B');
+  assert.equal(kib(40), '40 B');
+  assert.equal(kib(51), '51 B');
+  assert.equal(kib(52), '0.1 KiB');
+  assert.equal(kib(1536), '1.5 KiB');
+  // Every nonzero unit figure in the bundled snapshot must read as nonzero.
+  for (const unit of data.latest.units) {
+    const { matched_code, total_code } = unit.measures;
+    const remaining = total_code - matched_code;
+    if (matched_code > 0) assert.notEqual(kib(matched_code), '0.0 KiB', `${unit.name} matched`);
+    if (remaining > 0) assert.notEqual(kib(remaining), '0.0 KiB', `${unit.name} remaining`);
+    if (total_code > 0) assert.notEqual(kib(total_code), '0.0 KiB', `${unit.name} total`);
+  }
+});
+
 test('the progress bar value for assistive tech never rounds up to 100', async () => {
   const { ariaPercent } = await import('../lib/stats');
   assert.equal(ariaPercent(99.996), 99.99);
