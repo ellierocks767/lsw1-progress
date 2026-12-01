@@ -28,6 +28,69 @@ test('poll responses must match the requested view and unit', () => {
   assert.throws(() => parseDashboardFeed(null, selection));
 });
 
+test('parseDashboardFeed validates projected payloads for every dashboard view', () => {
+  const unitName = baseData.latest.units[0].name;
+  const selections = [
+    { view: 'overview' },
+    { view: 'units' },
+    { view: 'candidates' },
+    { view: 'unit', name: unitName },
+    { view: 'unit', name: 'missing/unit' },
+  ] as const;
+
+  for (const selection of selections) {
+    const projected = projectFeed(publishedFeed, selection);
+    assert.deepEqual(parseDashboardFeed(projected, selection), projected);
+  }
+
+  const overview = projectFeed(publishedFeed, { view: 'overview' });
+  assert.equal(overview.view, 'overview');
+  assert.throws(() => parseDashboardFeed({
+    ...overview,
+    report: { ...overview.report, revision: 'not-a-sha' },
+  }, { view: 'overview' }), /Invalid dashboard progress response/);
+  assert.throws(() => parseDashboardFeed({
+    ...overview,
+    report: { ...overview.report, build_url: 'http://github.com/a/b/actions/runs/1' },
+  }, { view: 'overview' }), /Invalid dashboard progress response/);
+  assert.throws(() => parseDashboardFeed({
+    ...overview,
+    report: { ...overview.report, report_at: 'yesterday' },
+  }, { view: 'overview' }), /Invalid dashboard progress response/);
+  assert.throws(() => parseDashboardFeed({
+    ...overview,
+    report: {
+      ...overview.report,
+      measures: { ...overview.report.measures, matched_code: overview.report.measures.total_code + 1 },
+    },
+  }, { view: 'overview' }), /Invalid dashboard progress response/);
+
+  const unitFeed = projectFeed(publishedFeed, { view: 'unit', name: unitName });
+  assert.equal(unitFeed.view, 'unit');
+  const unit = unitFeed.unit;
+  assert.ok(unit);
+  assert.throws(() => parseDashboardFeed({
+    ...unitFeed,
+    unit: {
+      ...unit,
+      functions: [{ ...unit.functions[0], similarity: 100.5 }, ...unit.functions.slice(1)],
+    },
+  }, { view: 'unit', name: unitName }), /Invalid dashboard progress response/);
+
+  const candidates = projectFeed(publishedFeed, { view: 'candidates' });
+  assert.equal(candidates.view, 'candidates');
+  const sweep = candidates.candidates;
+  assert.ok(sweep);
+  assert.deepEqual(
+    parseDashboardFeed({ ...candidates, candidates: null }, { view: 'candidates' }),
+    { ...candidates, candidates: null },
+  );
+  assert.throws(() => parseDashboardFeed({
+    ...candidates,
+    candidates: { ...sweep, verdicts: { 'COMPILE-ERROR': -1 } },
+  }, { view: 'candidates' }), /Invalid dashboard progress response/);
+});
+
 test('mergeFeed retains published data when a later refresh falls back to the bundled snapshot', () => {
   const merged = mergeFeed(publishedFeed, bundledFeed);
   assert.equal(merged.source, 'published');
