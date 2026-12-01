@@ -1,6 +1,11 @@
 import type { Dataset, Measures, UnitSummary } from './schema';
 export const format = (n: number) => n.toLocaleString('en-US');
-export const kib = (n: number) => `${(n / 1024).toFixed(1)} KiB`;
+// Small nonzero byte counts must not round down to 0.0 KiB.
+export function kib(n: number) {
+  const rounded = (n / 1024).toFixed(1);
+  if (n > 0 && Number(rounded) === 0) return `${format(n)} B`;
+  return `${rounded} KiB`;
+}
 export const percent = (n: number, total: number) => total ? 100 * n / total : 0;
 // Rounding must not claim 100% for something that is not complete.
 export function formatPercent(value: number, digits = 1) {
